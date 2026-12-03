@@ -1,30 +1,27 @@
 const express = require("express");
-
 const router = express.Router();
 
 const {
-  createProduct,
   getAllProducts,
   getProductById,
+  createProduct,
   updateProduct,
   deleteProduct,
 } = require("../controllers/productController");
 
-const validateProduct = require("../middleware/validateProduct");
+const protect = require("../middleware/authMiddleware");
 
-// Create Product
-router.post("/", validateProduct, createProduct);
+console.log("Protect middleware type:", typeof protect);
 
-// Get All Products
-router.get("/", getAllProducts);
+// Protected product routes
+router.get("/", protect, getAllProducts);
 
-// Get Product By ID
-router.get("/:id", getProductById);
+router.get("/:id", protect, getProductById);
 
-// Update Product
-router.put("/:id", validateProduct, updateProduct);
+router.post("/", protect, createProduct);
 
-// Delete Product
-router.delete("/:id", deleteProduct);
+router.put("/:id", protect, updateProduct);
+
+router.delete("/:id", protect, deleteProduct);
 
 module.exports = router;
