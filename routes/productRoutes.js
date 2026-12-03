@@ -1,4 +1,6 @@
+
 const express = require("express");
+
 const router = express.Router();
 
 const {
@@ -11,16 +13,15 @@ const {
 
 const protect = require("../middleware/authMiddleware");
 
-console.log("Protect middleware type:", typeof protect);
+const validateProduct = require("../middleware/validateProduct");
 
-// Protected product routes
 router.get("/", protect, getAllProducts);
 
 router.get("/:id", protect, getProductById);
 
-router.post("/", protect, createProduct);
+router.post("/", protect, validateProduct, createProduct);
 
-router.put("/:id", protect, updateProduct);
+router.put("/:id", protect, validateProduct, updateProduct);
 
 router.delete("/:id", protect, deleteProduct);
 

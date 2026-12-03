@@ -1,21 +1,57 @@
+
 const Product = require("../models/Product");
 
-// Get All Products
+const handleError = (res, error) => {
+  if (
+    error.name === "ValidationError" ||
+    error.name === "CastError"
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+
+  return res.status(500).json({
+    success: false,
+    message: "Internal server error",
+  });
+};
+
 const getAllProducts = async (req, res) => {
   try {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 5;
-    const search = req.query.search || "";
+    const page = Math.max(
+      1,
+      parseInt(req.query.page, 10) || 1
+    );
+
+    const limit = Math.min(
+      100,
+      Math.max(1, parseInt(req.query.limit, 10) || 5)
+    );
+
+    const search = String(req.query.search || "").trim();
+
+    const safeSearch = search.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
 
     const skip = (page - 1) * limit;
 
     const filter = {
-      name: { $regex: search, $options: "i" },
+      name: {
+        $regex: safeSearch,
+        $options: "i",
+      },
     };
 
-    const totalProducts = await Product.countDocuments(filter);
+    const totalProducts = await Product.countDocuments(
+      filter
+    );
 
     const products = await Product.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
 
@@ -28,17 +64,15 @@ const getAllProducts = async (req, res) => {
       data: products,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
-// Get Product By ID
 const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(
+      req.params.id
+    );
 
     if (!product) {
       return res.status(404).json({
@@ -52,22 +86,42 @@ const getProductById = async (req, res) => {
       data: product,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
-// Create Product
 const createProduct = async (req, res) => {
   try {
-    const { name, price, inStock } = req.body;
+    const {
+      name,
+      price,
+      quantity,
+      lowStockThreshold = 5,
+    } = req.body;
+
+    if (
+      quantity == null ||
+      quantity === "" ||
+      typeof quantity === "boolean" ||
+      !["number", "string"].includes(typeof quantity) ||
+      String(quantity).trim() === "" ||
+      !Number.isSafeInteger(Number(quantity)) ||
+      Number(quantity) < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Quantity must be a non-negative whole number",
+      });
+    }
+
+    const stockQuantity = Number(quantity);
 
     const product = await Product.create({
       name,
       price,
-      inStock,
+      quantity: stockQuantity,
+      lowStockThreshold,
+      inStock: stockQuantity > 0,
     });
 
     res.status(201).json({
@@ -76,19 +130,56 @@ const createProduct = async (req, res) => {
       data: product,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
-// Update Product
 const updateProduct = async (req, res) => {
   try {
+    const {
+      name,
+      price,
+      quantity,
+      lowStockThreshold,
+    } = req.body;
+
+    const updates = {};
+
+    if (name !== undefined) {
+      updates.name = name;
+    }
+
+    if (price !== undefined) {
+      updates.price = price;
+    }
+
+    if (lowStockThreshold !== undefined) {
+      updates.lowStockThreshold = lowStockThreshold;
+    }
+
+    if (quantity !== undefined) {
+      if (
+        quantity == null ||
+        quantity === "" ||
+        typeof quantity === "boolean" ||
+        !["number", "string"].includes(typeof quantity) ||
+        String(quantity).trim() === "" ||
+        !Number.isSafeInteger(Number(quantity)) ||
+        Number(quantity) < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Quantity must be a non-negative whole number",
+        });
+      }
+
+      updates.quantity = Number(quantity);
+      updates.inStock = updates.quantity > 0;
+    }
+
     const product = await Product.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: updates },
       {
         new: true,
         runValidators: true,
@@ -108,17 +199,15 @@ const updateProduct = async (req, res) => {
       data: product,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
-// Delete Product
 const deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const product = await Product.findByIdAndDelete(
+      req.params.id
+    );
 
     if (!product) {
       return res.status(404).json({
@@ -132,10 +221,7 @@ const deleteProduct = async (req, res) => {
       message: "Product deleted successfully",
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
